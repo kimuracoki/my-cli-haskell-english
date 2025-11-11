@@ -5,12 +5,20 @@ module Main where
 
 import qualified Data.Text as T
 import qualified Data.Text.IO as T
-import           System.IO (hSetBuffering, BufferMode(NoBuffering), stdout)
 import           System.Random (randomRIO)
 import           Data.Maybe (mapMaybe)
 import           Data.Char (isAlpha, isPunctuation)
 import qualified Data.Set as Set
 import           GHC.Generics (Generic)
+
+import           System.Console.Haskeline
+  ( InputT
+  , defaultSettings
+  , runInputT
+  , getInputLine
+  , outputStrLn
+  )
+import           Control.Monad.IO.Class (liftIO)
 
 import qualified Data.Aeson as Aeson
 import           Data.Aeson (FromJSON)
@@ -148,35 +156,41 @@ formatMatches ms = concatMap formatOne (zip [1 :: Int ..] ms)
 --------------------------------------------------------------------------------
 -- メインループ
 
+--------------------------------------------------------------------------------
+-- メインループ（Haskeline 使用）
+
 main :: IO ()
 main = do
-  hSetBuffering stdout NoBuffering
-  T.putStrLn "English Practice CLI (:q で終了)"
   corpus <- loadCorpus "data/corpus.tsv"
-  loop corpus
+  runInputT defaultSettings (loop corpus)
 
-loop :: [(T.Text, T.Text)] -> IO ()
+loop :: [(T.Text, T.Text)] -> InputT IO ()
 loop corpus = do
-  (eng, jpn) <- randomPair corpus
-  T.putStrLn $ "\nJapanese: " <> jpn
-  T.putStr   "Your English: "
-  userAns <- T.getLine
+  (eng, jpn) <- liftIO $ randomPair corpus
+  outputStrLn ""
+  outputStrLn $ "Japanese: " <> T.unpack jpn
+  mLine <- getInputLine "Your English: "
 
-  if T.strip userAns == ":q"
-    then T.putStrLn "Goodbye."
-    else do
-      -- 模範解答表示
-      T.putStrLn "\nModel answer:"
-      T.putStrLn eng
+  case mLine of
+    Nothing -> outputStrLn "Goodbye."   -- Ctrl+D など
+    Just lineStr -> do
+      let userAns = T.pack lineStr
+      if T.strip userAns == ":q"
+        then outputStrLn "Goodbye."
+        else do
+          outputStrLn ""
+          outputStrLn "Model answer:"
+          outputStrLn (T.unpack eng)
 
-      -- 完全一致 / 惜しい / 違う の評価
-      T.putStrLn ""
-      T.putStrLn $ "Result: " <> evaluateAnswer eng userAns
+          -- 採点と文法チェックは IO なので liftIO で実行
+          liftIO $ do
+            T.putStrLn ""
+            T.putStrLn $ "Result: " <> evaluateAnswer eng userAns
 
-      -- 文法チェック
-      T.putStrLn "\nGrammar check (LanguageTool):"
-      msgs <- checkGrammar userAns
-      mapM_ T.putStrLn msgs
+            T.putStrLn "\nGrammar check (LanguageTool):"
+            msgs <- checkGrammar userAns
+            mapM_ T.putStrLn msgs
 
-      T.putStrLn "--------------------------------"
-      loop corpus
+            T.putStrLn "--------------------------------"
+
+          loop corpus

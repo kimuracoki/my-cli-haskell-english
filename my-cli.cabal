@@ -70,7 +70,8 @@ executable my-cli
                         containers,
                         aeson,
                         http-conduit,
-                        bytestring
+                        bytestring,
+                        haskeline
 
     -- Directories containing source files.
     hs-source-dirs:   app
