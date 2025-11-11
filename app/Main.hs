@@ -1,5 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE DeriveGeneric #-}
+{-# LANGUAGE TemplateHaskell #-}
 
 module Main where
 
@@ -23,6 +24,7 @@ import           Control.Monad.IO.Class (liftIO)
 import qualified Data.Aeson as Aeson
 import           Data.Aeson (FromJSON)
 import qualified Data.Text.Encoding as TE
+import           Data.FileEmbed (embedFile)
 import           Network.HTTP.Simple
   ( httpLBS
   , parseRequest
@@ -36,18 +38,18 @@ import           Network.HTTP.Simple
 --------------------------------------------------------------------------------
 -- コーパス読み込み
 
--- 1行を (English, Japanese) にパース
 parseLine :: T.Text -> Maybe (T.Text, T.Text)
 parseLine line =
   case T.splitOn "\t" line of
     (_id1:eng:_id2:jpn:_) -> Just (eng, jpn)
     _                     -> Nothing
 
--- TSVファイル全体を読み込んでリスト化
-loadCorpus :: FilePath -> IO [(T.Text, T.Text)]
-loadCorpus path = do
-  content <- T.readFile path
-  pure $ mapMaybe parseLine (T.lines content)
+-- ビルド時に data/corpus.tsv を実行ファイルに埋め込む
+corpusData :: T.Text
+corpusData = TE.decodeUtf8 $(embedFile "data/corpus.tsv")
+
+corpusPairs :: [(T.Text, T.Text)]
+corpusPairs = mapMaybe parseLine (T.lines corpusData)
 
 -- ランダムで1問選ぶ
 randomPair :: [(T.Text, T.Text)] -> IO (T.Text, T.Text)
@@ -161,14 +163,14 @@ formatMatches ms = concatMap formatOne (zip [1 :: Int ..] ms)
 
 main :: IO ()
 main = do
-  corpus <- loadCorpus "data/corpus.tsv"
-  runInputT defaultSettings (loop corpus)
+  runInputT defaultSettings (loop corpusPairs)
 
 loop :: [(T.Text, T.Text)] -> InputT IO ()
 loop corpus = do
   (eng, jpn) <- liftIO $ randomPair corpus
   outputStrLn ""
   outputStrLn $ "Japanese: " <> T.unpack jpn
+  outputStrLn "" 
   mLine <- getInputLine "Your English: "
 
   case mLine of
@@ -179,8 +181,7 @@ loop corpus = do
         then outputStrLn "Goodbye."
         else do
           outputStrLn ""
-          outputStrLn "Model answer:"
-          outputStrLn (T.unpack eng)
+          outputStrLn $ "Model answer: " <> T.unpack eng
 
           -- 採点と文法チェックは IO なので liftIO で実行
           liftIO $ do

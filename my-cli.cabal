@@ -71,7 +71,8 @@ executable my-cli
                         aeson,
                         http-conduit,
                         bytestring,
-                        haskeline
+                        haskeline,
+                        file-embed 
 
     -- Directories containing source files.
     hs-source-dirs:   app
